@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RoomStatus {
+  WAITING
+  PLAYING
+  FINISHED
+}
+
+enum GameStatus {
+  ACTIVE
+  FINISHED
+}
+
+enum GameMode {
+  SOLO
+  MULTI
+}
+
+model Player {
+  id               String        @id @default(uuid())
+  username         String
+  sessionTokenHash String        @unique
+  createdAt        DateTime      @default(now())
+  hostedRooms      Room[]        @relation("RoomHost")
+  memberships      RoomMember[]
+  soloGames        Game[]        @relation("SoloGames")
+  guesses          Guess[]
+  messages         ChatMessage[]
+}
+
+model Room {
+  id              String        @id @default(uuid())
+  roomCode        String        @unique
+  inviteTokenHash String
+  hostId          String
+  host            Player        @relation("RoomHost", fields: [hostId], references: [id])
+  maxPlayers      Int           @default(6)
+  status          RoomStatus    @default(WAITING)
+  createdAt       DateTime      @default(now())
+  members         RoomMember[]
+  games           Game[]
+  messages        ChatMessage[]
+
+  @@index([hostId])
+}
+
+model RoomMember {
+  id           String   @id @default(uuid())
+  roomId       String
+  room         Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  playerId     String
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  turnOrder    Int
+  attemptsUsed Int      @default(0)
+  isEliminated Boolean  @default(false)
+  joinedAt     DateTime @default(now())
+
+  @@unique([roomId, playerId])
+  @@index([playerId])
+}
+
+// SOLO games have soloPlayerId; MULTI games have roomId.
+// answerWord is never returned by any API until status = FINISHED.
+model Game {
+  id                  String     @id @default(uuid())
+  mode                GameMode
+  roomId              String?
+  room                Room?      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  soloPlayerId        String?
+  soloPlayer          Player?    @relation("SoloGames", fields: [soloPlayerId], references: [id], onDelete: Cascade)
+  answerWord          String
+  currentTurnMemberId String?
+  status              GameStatus @default(ACTIVE)
+  winnerId            String?
+  version             Int        @default(0)
+  startedAt           DateTime   @default(now())
+  finishedAt          DateTime?
+  guesses             Guess[]
+
+  @@index([roomId, startedAt])
+  @@index([soloPlayerId])
+}
+
+model Guess {
+  id            String   @id @default(uuid())
+  gameId        String
+  game          Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  playerId      String
+  player        Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  guess         String
+  feedback      String // 5 chars: c = correct, p = present, a = absent
+  attemptNumber Int
+  createdAt     DateTime @default(now())
+
+  @@unique([gameId, playerId, attemptNumber])
+  @@index([gameId, createdAt])
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  playerId  String
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt])
+}
