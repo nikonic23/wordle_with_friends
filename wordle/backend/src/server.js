@@ -1,5 +1,6 @@
 import http from 'node:http';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import helmet from 'helmet';
