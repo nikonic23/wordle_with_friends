@@ -16,7 +16,7 @@ import { initSockets } from './sockets/index.js';
 const app = express();
 app.set('trust proxy', 1); // Render sits behind a proxy; needed for rate limits and secure cookies
 
-app.use(helmet());
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: config.frontendUrl, credentials: true }));
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
@@ -29,6 +29,12 @@ app.use('/api/players', playersRouter);
 app.use('/api/rooms', roomsRouter);
 app.use('/api/games', gamesRouter);
 
+// Serve the built React app from the same server (one URL for everything).
+const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get(/^\/(?!api|socket\.io).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
